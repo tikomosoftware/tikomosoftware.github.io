@@ -80,6 +80,11 @@ prism serve                # starts a local server, prints the URL
 # open http://localhost:8000/playground.html
 ```
 
+On a first visit, press **Run** in the Hello example. Remove the `!console` from the
+`main` signature and press **Check** to see the undeclared effect. Your code is saved as
+you edit in this browser. After opening another example, use **Back to my draft** to return
+to your code.
+
 Pick an example, then **Run / Check / Reveal** — or **Draw**. The playground **highlights the
 button that fits** your code (and shows a `→` hint): a program with a `picture` value suggests
 **Draw**, one with `main` suggests **Run**, otherwise **Check / Reveal**. Press **Ctrl/Cmd+Enter**

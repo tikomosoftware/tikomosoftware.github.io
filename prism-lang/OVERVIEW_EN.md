@@ -25,9 +25,9 @@ to be worth learning from. Its goal is not production speed or brevity. It aims 
 
 Be clear about what it is *not*:
 
-- **It is not procedural.** `<-` is an order-free derivation: line order has no meaning because
-  evaluation is lazy. Prism is declarative and functional in spirit. When you genuinely need
-  “this, then that,” say so with the time voice, `~>`.
+- **Prism is declarative and functional in spirit.** Top-level definitions use `<-` and are
+  evaluated lazily according to their dependencies. Block lines execute in order. Within an
+  expression, `~>` can order steps with effects or failures.
 - **It is not a production language.** I/O is limited to the console; there is no standard library,
   module system, file or network access, or package manager. It is a precise, working scale model
   of an engine: the combustion mechanism (the semantics) is real, but it is not a commuter car
@@ -67,8 +67,8 @@ has its own emphases:
 
 - **The fundamental voices appear in the contract.** Types, effects, and failures sit together in
   a signature; when needed, time `~>` is explicit too. They do not scatter through the program.
-- **`<-` is order-free derivation.** Swap two lines and the meaning is unchanged. It declares
-  dependencies rather than listing commands.
+- **Top-level `<-` declares dependencies.** A referenced value can come before or after its use
+  without changing the result.
 - **Errors are OR types written in the type.** `?DivByZero` is part of the type. The only paths are
   `try` for propagation and `match`/`rescue` for handling, so there is no hidden exception path.
 - **Effects appear in the type.** `!console` is required in the signature and propagates through

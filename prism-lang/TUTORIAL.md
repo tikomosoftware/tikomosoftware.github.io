@@ -38,7 +38,7 @@ hello, Prism
 **Try it:** delete `!console` from the signature and `prism check`. The checker reports the
 undeclared effect, at the line of the declaration. That refusal is the whole point.
 
-## 2. Values — derivation has no order
+## 2. Values — top-level definitions follow dependencies
 
 [`tutorial/02-values.prism`](tutorial/02-values.prism)
 
@@ -47,9 +47,12 @@ fahrenheit : Num  <-  celsius * 9 / 5 + 32
 celsius    : Num  <-  30
 ```
 
-`<-` derives a value from others. **Line order is meaningless** — `fahrenheit` is written
-above the `celsius` it uses, and that's fine. You're forced to think in dependencies, not in
-"top to bottom". (`"... {celsius} ..."` is string interpolation: `{expr}` inserts a value.)
+`<-` derives a value from others. **A top-level definition can refer to one written later.**
+`fahrenheit` uses the value of `celsius` when evaluated, so either order gives the same
+result. In a function body or another indented execution block, lines run from top to bottom.
+Bind local variables before the lines that use them.
+
+The output uses string interpolation: `{expr}` inserts a value into text.
 
 ```sh
 $ prism run tutorial/02-values.prism
@@ -68,8 +71,19 @@ divide(a: Num, b: Num) : Num ?DivByZero  <-
 ```
 
 `?DivByZero` in the signature says "this can fail with `DivByZero`". You produce outcomes with
-`ok` / `fail`, and you must eventually **handle** them. Two ways: `try` propagates a failure to
-your caller; `attempt`/`rescue` catches it:
+`ok` / `fail`. To choose what to do with either outcome at the call site, use `match`.
+Replace `main` with this version and the `fail` arm prints `10 / 0 = undefined`.
+
+```prism
+main : () !console  <-
+  divide(10, 0) match
+    ok q    =>  show!console "10 / 0 = {q}"
+    fail e  =>  show!console "10 / 0 = undefined"
+```
+
+Use `try` to unwrap a success and keep going. A failure interrupts execution at that point.
+In the example below, the `DivByZero` arm of `rescue` catches it. An uncaught failure propagates
+to the caller. Inside `attempt`, put `try` on the call whose failure should reach `rescue`.
 
 ```prism
 main : () !console  <-

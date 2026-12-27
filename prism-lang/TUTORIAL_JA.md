@@ -31,7 +31,7 @@ hello, Prism
 
 **試してみる:** 署名から `!console` を消して `prism check` を実行します。静的チェックが、宣言した行の位置で未宣言の副作用を指摘します。この拒否こそが主題です。
 
-## 2. 値 — 導出には順序がない
+## 2. 値 — トップレベルの定義は依存関係で決まる
 
 [`tutorial/02-values.prism`](tutorial/02-values.prism)
 
@@ -40,7 +40,9 @@ fahrenheit : Num  <-  celsius * 9 / 5 + 32
 celsius    : Num  <-  30
 ```
 
-`<-` は、ほかの値から値を導きます。**行の順番には意味がありません。** `fahrenheit` は使っている `celsius` より上に書かれていますが問題ありません。上から下への手順ではなく、依存関係で考えることになります。（`"... {celsius} ..."` は文字列補間です。`{expr}` の位置に値を埋め込みます。）
+`<-` は、ほかの値から値を導きます。**トップレベルの定義は、参照先より先に書けます。** ここでは `fahrenheit` を評価するときに `celsius` の値が使われるので、どちらを先に書いても結果は同じです。関数本体などのインデントされた実行ブロックでは、各行が上から順に実行されます。ローカル変数は使う行より前で束縛してください。
+
+出力に使っている `"... {celsius} ..."` は文字列補間です。`{expr}` の位置に値を埋め込みます。
 
 ```sh
 $ prism run tutorial/02-values.prism
@@ -58,7 +60,16 @@ divide(a: Num, b: Num) : Num ?DivByZero  <-
     _  =>  ok (a / b)
 ```
 
-署名の `?DivByZero` は「この関数は `DivByZero` で失敗しうる」という意味です。結果は `ok` / `fail` で作り、最後には必ず**扱う**必要があります。方法は二つです。`try` は失敗を呼び出し元へ伝播し、`attempt`/`rescue` は受け止めます。
+署名の `?DivByZero` は「この関数は `DivByZero` で失敗しうる」という意味です。結果は `ok` / `fail` で作ります。呼び出した場所で成功と失敗に分岐するには、結果を `match` に渡します。次の `main` に差し替えると、`fail` 側が選ばれて `10 / 0 = undefined` と表示されます。
+
+```prism
+main : () !console  <-
+  divide(10, 0) match
+    ok q    =>  show!console "10 / 0 = {q}"
+    fail e  =>  show!console "10 / 0 = undefined"
+```
+
+成功したら値を取り出して次の行へ進みたいときは `try` を使います。失敗したらそこで処理を中断し、下の例では `rescue` の `DivByZero` 分岐に移ります。捕捉されない失敗は呼び出し元に伝わります。`attempt` の中でも、結果を `rescue` に渡すにはその呼び出しに `try` を付けます。
 
 ```prism
 main : () !console  <-

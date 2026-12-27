@@ -45,8 +45,8 @@ f(x: A) : B  !world  ?Error  <-  body
 
 ## 3. Definitions
 
-A program is a list of definitions. **Definition order does not matter** — derivation is
-by the `<-` arrow, not by line order (the interpreter uses lazy thunks). To run, a program
+A program is a list of definitions. **A top-level definition can refer to one written later.**
+The interpreter evaluates dependencies when it needs their values. To run, a program
 must define `main`.
 
 `include "path"` at the top level merges another file's definitions into the **same global
@@ -89,8 +89,10 @@ is checked gradually (§11) and its contract can be inferred with `reveal` (§14
 ### Bodies and blocks
 
 A body is either an inline expression after `<-`, or an indented block on the next lines.
-In a block, a line of the form `name <- expr` is a **local binding**; other lines are
-statements; the block's value is its last expression.
+In a block, a line of the form `name <- expr` is a **local binding**. Other lines are
+statements. Lines execute from top to bottom, and local names are available after their
+binding. The last line supplies the block's value: the result of an expression or `()`
+for a local binding.
 
 ```prism
 area(r: Num) : Num  <-
@@ -195,21 +197,27 @@ ok expr        -- a success carrying expr
 fail Tag       -- a failure carrying the error Tag
 ```
 
-Consuming them — exactly two ways:
+Use `try` to unwrap a success and continue. On failure, execution stops at that point and
+the failure propagates to a matching `rescue` or to the caller.
 
 ```prism
-try expr       -- PROPAGATE: if expr failed, throw the failure up to the caller's `?` row
+try expr       -- unwrap a success or propagate a failure
                -- (binds tightly: `try f(x)` is `try (f(x))`, not `try (f(x) + ...)`)
 ```
 
+Use `match` to branch on success or failure directly at the call site.
+
 ```prism
-expr match               -- HANDLE with match: consume the failure, removing `?` from the type
+expr match
   ok v   =>  ...
   fail e =>  ...
 ```
 
+`attempt`/`rescue` catches failures propagated by `try` in the block. If the call below fails,
+the block skips the binding of `a` and the following line, then runs the `BadNumber` arm.
+
 ```prism
-attempt                  -- HANDLE with attempt/rescue: run a block, catch declared failures
+attempt
   a  <-  try askNumber("x?")
   show!console "got {a}"
 rescue
@@ -267,8 +275,8 @@ otherwise the checker requires, by scrutinee:
 
 ## 8. Time: `~>`
 
-`<-` derivation has **no order** (it is lazy). When order matters, you are in the time
-dimension — write it with `~>`:
+Top-level values are evaluated lazily as dependencies are needed. Blocks execute their lines
+from top to bottom. Within one expression, `~>` specifies the order of steps with effects or failures.
 
 ```prism
 greet(name: Text) : () !console  <-

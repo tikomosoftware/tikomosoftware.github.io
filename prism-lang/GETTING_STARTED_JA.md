@@ -73,6 +73,8 @@ prism serve                # ローカルサーバを起動し、URL を表示
 # http://localhost:8000/playground.html を開く
 ```
 
+初回は Hello が開きます。**Run** で出力を確認し、`main` の署名にある `!console` だけを消して **Check** を押すと、未宣言の副作用が指摘されます。編集内容はブラウザに自動保存されます。別の例を開いた後は **Back to my draft** で自分の下書きに戻れます。
+
 例を選んでから **Run / Check / Reveal**、または **Draw** を押してください。遊び場はコードに合うボタンをハイライトし（`→` のヒントも表示）、`picture` 値を含むプログラムには **Draw**、`main` を含むプログラムには **Run**、それ以外には **Check / Reveal** を案内します。ハイライトされた操作は **Ctrl/Cmd+Enter** で実行できます。`picture`（`Line{…}` / `Dot{…}` / `Circle{…}` / `Rect{…}` のような図形のリスト）を定義すると、**Draw** がキャンバスに描画します。図形は描画順に沿った虹色で自動描画されます。各図形に `h` フィールド（0〜360）を付けて色相を指定することもできます。例: `Dot{x: 0, y: 0, h: 120}`。`physics/colorwheel.prism` を参照してください。★付きの例を選び、Draw を押してみましょう。`stdin` 欄は `read!console` に渡されます。
 
 一部の例では数値の代わりに **`slider(default, min, max)`** を使います（たとえば ★ の de Jong / rose / Lissajous の「ライブ」例）。遊び場では各スライダが**ドラッグ操作**になり、動かすと図が即座に更新されます。（CLI では `slider` は既定値を返すだけなので、プログラムは変わらず動きます。）

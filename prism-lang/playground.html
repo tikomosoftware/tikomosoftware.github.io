@@ -26,6 +26,7 @@
   .bar { padding: 8px 12px; border-bottom: 1px solid #232833; display: flex; gap: 8px;
          align-items: center; flex-wrap: wrap; }
   .bar .label { color: #6b7384; font-size: 12px; margin-right: auto; }
+  #hello-guide { margin: 0; padding: 8px 12px; border-bottom: 1px solid #232833; color: #c5cedd; }
   select, button { font: inherit; background: #1b2027; color: #d7dce5; border: 1px solid #2c333f;
                    border-radius: 6px; padding: 5px 10px; cursor: pointer; }
   button:hover:not(:disabled) { background: #232b35; }
@@ -71,6 +72,7 @@
       <input id="search" type="text" placeholder="絞り込み…" title="日本語でも英語でも絞り込めます（例: 桜, 雪, 花火, rose, lorenz）"
              style="width:110px; font:inherit; background:#1b2027; color:#d7dce5; border:1px solid #2c333f; border-radius:6px; padding:3px 8px;">
       <select id="examples" title="load an example"></select>
+      <button id="my-draft" type="button" hidden>Back to my draft</button>
       <button id="run" disabled>▶ Run</button>
       <button id="check" disabled>✓ Check</button>
       <label class="sub" title="Check の結果に、理由と直し方を加えます"><input type="checkbox" id="explain"> 診断</label>
@@ -80,8 +82,11 @@
       <button id="share" title="copy a link that opens this code">🔗 Share</button>
       <label class="sub" title="vivid colours (and a rainbow spin while animating)"><input type="checkbox" id="vivid"> 🌈 vivid</label>
       <span class="sub" id="hint" title="recommended action (Ctrl/Cmd+Enter)"></span>
-      <span class="sub" id="saved" title="your code is auto-saved in this browser"></span>
+      <span class="sub" id="saved" role="status"></span>
     </div>
+    <p id="hello-guide" hidden>Press <strong>Run</strong> to print <code>hello, Prism</code>.
+      Then remove <code>!console</code> from the <code>main</code> signature only and press
+      <strong>Check</strong> to see how Prism catches an undeclared effect.</p>
     <div id="sliders"></div>
     <textarea id="code" spellcheck="false"></textarea>
     <div id="stdinwrap">stdin (for read!console) — one value per line:</div>
@@ -494,16 +499,32 @@ async function animate() {
   loop();
 }
 
-// auto-save the editor to this browser so a reload keeps your work
+// Keep the existing draft key for users returning from earlier versions.
 const SAVE_KEY = "prism-playground-code";
+const editorBuffers = new Map();
+let sourceKey = SAVE_KEY;
+let saveAsDraft = true;
 let savedTimer = null;
-function saveCode() {
-  try { localStorage.setItem(SAVE_KEY, $("code").value); } catch (_) {}
-  const el = $("saved"); if (!el) return;
-  el.textContent = "✓ saved";
-  clearTimeout(savedTimer); savedTimer = setTimeout(() => { el.textContent = ""; }, 1400);
+function editorStatus(text, duration = 0) {
+  const el = $("saved");
+  clearTimeout(savedTimer);
+  el.textContent = text;
+  if (duration) savedTimer = setTimeout(() => { el.textContent = ""; }, duration);
 }
-function loadSaved() { try { return localStorage.getItem(SAVE_KEY); } catch (_) { return null; } }
+function storeCode(key, code) {
+  editorBuffers.set(key, code);
+  try { localStorage.setItem(key, code); return true; } catch (_) { return false; }
+}
+function loadSaved(key = SAVE_KEY) {
+  if (editorBuffers.has(key)) return editorBuffers.get(key);
+  try { return localStorage.getItem(key); } catch (_) { return null; }
+}
+function saveCode() {
+  const code = $("code").value;
+  const stored = storeCode(sourceKey, code);
+  const draftStored = !saveAsDraft || sourceKey === SAVE_KEY || storeCode(SAVE_KEY, code);
+  editorStatus(stored && draftStored ? "✓ saved" : "Saved in this tab only", stored && draftStored ? 1400 : 0);
+}
 
 // share via URL: the code is encoded into the page's #hash (UTF-8 safe base64), so a link
 // like  playground.html#code=...  opens straight into that program. No server involved.
@@ -515,20 +536,22 @@ function codeFromHash() {
 }
 function shareLink() {
   const url = location.origin + location.pathname + "#code=" + encodeCode($("code").value);
-  const done = () => { const el = $("saved"); if (el) { el.textContent = "✓ link copied"; clearTimeout(savedTimer); savedTimer = setTimeout(() => { el.textContent = ""; }, 1800); } };
+  const done = () => editorStatus("✓ link copied", 1800);
   history.replaceState(null, "", url);                 // also reflect it in the address bar
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, done); else done();
 }
 
 // blank-slate starters, listed first so you can begin a fresh program
+const HELLO = "✚ new — hello";
 const STARTERS = {
-  "✚ new — hello":   `main : () !console  <-\n  show!console "hello, Prism"\n`,
+  [HELLO]:            `main : () !console  <-\n  show!console "hello, Prism"\n`,
   "✚ new — drawing": `-- define picture (a list of shapes), then press Draw\npicture  <-\n  [ Line{x1: 0, y1: 0, x2: 120, y2: 90},\n    Dot{x: 120, y: 90},\n    Circle{x: 60, y: 45, r: 40} ]\n`,
   "✚ new — blank":   `-- start here\n`,
 };
 
 let allOptionNames = [];
 let loadedName = null;                 // which option's source is actually IN the editor right now
+let exampleRequest = 0;
 // rebuild the dropdown to the names matching the filter. A leading placeholder is selected
 // whenever the loaded item isn't in the list, so the box NEVER claims an item that isn't loaded
 // (otherwise filtering could silently switch the shown item while the editor kept the old one).
@@ -541,6 +564,24 @@ function renderOptions(q) {
   sel.appendChild(ph);
   for (const n of names) { const o = document.createElement("option"); o.value = n; o.textContent = n; sel.appendChild(o); }
   sel.value = (loadedName && names.includes(loadedName)) ? loadedName : "";
+}
+
+function openSource(code, key, name = null) {
+  stopFrameAnim();
+  sourceKey = key;
+  saveAsDraft = key === SAVE_KEY || loadSaved() === null;
+  loadedName = name;
+  $("code").value = code;
+  $("my-draft").hidden = saveAsDraft;
+  $("hello-guide").hidden = name !== HELLO || code !== STARTERS[HELLO];
+  renderOptions($("search").value);
+  editorStatus("");
+  refreshSliders();
+  updateRecommend();
+}
+
+function leaveSharedLink() {
+  if (/^[#]code=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 }
 
 function fillExamples() {
@@ -556,24 +597,46 @@ function fillExamples() {
     }
   });
   sel.addEventListener("change", async () => {
+    const request = ++exampleRequest;
     const name = sel.value;
-    if (!name) return;                                   // the placeholder -- nothing to load
-    let src = STARTERS[name] ?? EXAMPLES[name];
+    if (!name) { editorStatus(""); return; }
+    const key = SAVE_KEY + ":example:" + name;
+    let src = loadSaved(key) ?? STARTERS[name] ?? EXAMPLES[name];
     if (src === undefined && galleryPaths[name]) {       // lazy: fetch this one file on demand
-      $("code").value = "-- loading " + name + " …";
+      editorStatus("Loading example…");
       try {
-        const r = await fetch(galleryPaths[name], { cache: "no-store" });
-        src = EXAMPLES[name] = await r.text();
-      } catch (e) { $("code").value = "-- could not load " + name + " (" + e + ")"; return; }
+        const { t } = await fetchText(galleryPaths[name]);
+        src = EXAMPLES[name] = t;
+      } catch (e) {
+        if (request === exampleRequest) {
+          renderOptions($("search").value);
+          editorStatus("Could not load example. Try again.");
+        }
+        return;
+      }
     }
-    if (src !== undefined) { $("code").value = src; loadedName = name; refreshSliders(); updateRecommend(); saveCode(); }
+    if (request !== exampleRequest || src === undefined) return;
+    leaveSharedLink();
+    openSource(src, key, name);
   });
-  // initial editor content: a shared #code= link > your last auto-saved code > the default example
-  const shared = codeFromHash(), saved = loadSaved(), first = Object.keys(EXAMPLES)[0];
-  if (shared != null && shared.trim() !== "")      { $("code").value = shared; loadedName = null; }
-  else if (saved != null && saved.trim() !== "")   { $("code").value = saved;  loadedName = null; }
-  else                                             { $("code").value = EXAMPLES[first]; loadedName = first; }
-  renderOptions("");                                     // reflect what's actually loaded
+  $("my-draft").addEventListener("click", () => {
+    const draft = loadSaved();
+    if (draft === null) return;
+    ++exampleRequest;
+    leaveSharedLink();
+    openSource(draft, SAVE_KEY);
+    $("code").focus();
+  });
+  // A shared link takes priority, then the user's draft, then Hello.
+  const shared = codeFromHash(), draft = loadSaved();
+  if (shared !== null) {
+    const key = SAVE_KEY + ":shared:" + encodeCode(shared);
+    openSource(loadSaved(key) ?? shared, key);
+  } else if (draft !== null) {
+    openSource(draft, SAVE_KEY);
+  } else {
+    openSource(STARTERS[HELLO], SAVE_KEY, HELLO);
+  }
 }
 
 // ---- live sliders: `slider(default, min, max)` in the source becomes a drag control ----
@@ -923,7 +986,7 @@ async function boot() {
     setStatus(`ready (Pyodide: ${source})`, "ok");
     ["run", "check", "reveal", "draw", "anim"].forEach(id => $(id).disabled = false);
     refreshSliders(); updateRecommend();
-    show("Ready — pick an example, then Run / Check / Reveal / Draw.", "muted");
+    show("Ready — results appear here.", "muted");
   } catch (e) {
     setStatus("failed", "err");
     show("Could not start the engine:\n" + e + "\n\nServe the folder first:  prism serve\nthen open  http://localhost:8000/playground.html", "err");
@@ -950,7 +1013,15 @@ $("run").addEventListener("click", () => call("pz_run", true));
 $("check").addEventListener("click", () => call($("explain").checked ? "pz_check_explain" : "pz_check", false));
 $("reveal").addEventListener("click", () => call("pz_reveal", false));
 let _recT;
-$("code").addEventListener("input", () => { stopFrameAnim(); clearTimeout(_recT); _recT = setTimeout(() => { refreshSliders(); updateRecommend(); saveCode(); }, 250); });
+$("code").addEventListener("input", () => {
+  ++exampleRequest;                                   // typing cancels any pending example switch
+  const selectedName = $("examples").value;
+  if (selectedName && selectedName !== loadedName) renderOptions($("search").value);
+  stopFrameAnim();
+  saveCode();
+  clearTimeout(_recT);
+  _recT = setTimeout(() => { refreshSliders(); updateRecommend(); }, 250);
+});
 $("code").addEventListener("keydown", (e) => {     // Ctrl/Cmd+Enter runs the recommended action
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
     e.preventDefault();
